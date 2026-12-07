@@ -131,3 +131,44 @@ async def test_run_worker_thread_async() -> None:
         WorkerState.RUNNING,
         WorkerState.SUCCESS,
     ]
+
+
+async def test_wait_for_complete_empty_iterable_inside_worker() -> None:
+    """Passing an empty iterable should be a no-op and not deadlock inside a worker."""
+    completed = False
+
+    class WorkerApp(App[None]):
+        def on_mount(self) -> None:
+            self.run_worker(self.my_worker)
+
+        async def my_worker(self) -> None:
+            nonlocal completed
+            await self.workers.wait_for_complete([])
+            completed = True
+
+    app = WorkerApp()
+    async with app.run_test():
+        await app.workers.wait_for_complete()
+
+    assert completed
+
+
+async def test_wait_for_complete_empty_iterable_does_not_wait_on_active_workers() -> None:
+    """Passing [] should return immediately without waiting for active workers."""
+    worker_finished = asyncio.Event()
+
+    class WorkerApp(App[None]):
+        def on_mount(self) -> None:
+            self.run_worker(self.my_worker)
+
+        async def my_worker(self) -> None:
+            await worker_finished.wait()
+
+    app = WorkerApp()
+    async with app.run_test():
+        await asyncio.wait_for(app.workers.wait_for_complete([]), timeout=0.5)
+        assert not worker_finished.is_set()
+        worker_finished.set()
+        await app.workers.wait_for_complete()
+
+    assert worker_finished.is_set()

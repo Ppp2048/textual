@@ -176,6 +176,7 @@ class WorkerManager:
             workers: An iterable of workers or None to wait for all workers in the manager.
         """
         try:
-            await asyncio.gather(*[worker.wait() for worker in (workers or self)])
+            target_workers = self if workers is None else workers
+            await asyncio.gather(*[worker.wait() for worker in target_workers])
         except asyncio.CancelledError:
             pass
